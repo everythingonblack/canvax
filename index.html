@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CANVAX - Pro Image Editor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Sembunyikan Scrollbar */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        canvas {
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            background-color: white;
+            background-image: 
+                linear-gradient(45deg, #f9f9f9 25%, transparent 25%), 
+                linear-gradient(-45deg, #f9f9f9 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #f9f9f9 75%), 
+                linear-gradient(-45deg, transparent 75%, #f9f9f9 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+            transition: transform 0.1s ease-out;
+            transform-origin: center center;
+        }
+
+        .workspace-container {
+            background-color: #f0f2f5;
+            cursor: grab;
+        }
+
+        .workspace-container:active { cursor: grabbing; }
+
+        .dropdown:hover .dropdown-menu { display: block; }
+        
+        .layer-item.active { 
+            background-color: #ebf5ff; 
+            border-left: 4px solid #3b82f6;
+        }
+
+        /* Custom Cursor for Rotation */
+        .cursor-rotate { 
+            cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><polyline points="21 3 21 8 16 8"/></svg>') 12 12, auto; 
+        }
+    </style>
+</head>
+<body class="bg-white min-h-screen font-sans overflow-hidden text-gray-800">
+
+    <!-- Screen 1: Welcome -->
+    <div id="welcome-screen" class="fixed inset-0 z-50 bg-white flex flex-col items-center justify-center px-4">
+        <div class="text-center mb-12">
+            <h1 class="text-6xl font-black text-blue-600 mb-2 tracking-tighter">CANVAX</h1>
+            <p class="text-gray-400 text-lg font-medium">Editor Gambar Ringan, Cepat, & Powerful.</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl w-full">
+            <button onclick="initCanvas(1080, 1080)" class="bg-white border border-gray-200 p-8 rounded-3xl hover:shadow-xl hover:border-blue-500 transition-all text-left group">
+                <div class="w-12 h-12 bg-blue-50 rounded-2xl mb-4 flex items-center justify-center text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+                </div>
+                <h3 class="font-bold text-xl">Instagram Post</h3>
+                <p class="text-gray-400">1080 x 1080 px</p>
+            </button>
+            <button onclick="initCanvas(1280, 720)" class="bg-white border border-gray-200 p-8 rounded-3xl hover:shadow-xl hover:border-blue-500 transition-all text-left group">
+                <div class="w-12 h-12 bg-red-50 rounded-2xl mb-4 flex items-center justify-center text-red-600 group-hover:bg-red-600 group-hover:text-white transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2"/></svg>
+                </div>
+                <h3 class="font-bold text-xl">YouTube Thumbnail</h3>
+                <p class="text-gray-400">1280 x 720 px</p>
+            </button>
+            <div class="bg-gray-50 p-8 rounded-3xl border border-gray-100">
+                <h3 class="font-bold text-lg mb-4">Ukuran Kustom</h3>
+                <div class="flex gap-2 mb-4">
+                    <input type="number" id="custom-w" placeholder="Lebar" class="w-1/2 px-4 py-3 rounded-xl border-none ring-1 ring-gray-200 focus:ring-2 focus:ring-blue-500 outline-none">
+                    <input type="number" id="custom-h" placeholder="Tinggi" class="w-1/2 px-4 py-3 rounded-xl border-none ring-1 ring-gray-200 focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <button onclick="initCustomCanvas()" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 shadow-lg shadow-blue-200 transition">BUAT CANVAS</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Screen 2: Editor -->
+    <div id="editor-screen" class="hidden h-screen flex flex-col">
+        <!-- Top Menu Bar -->
+        <nav class="bg-white border-b border-gray-100 px-6 flex items-center gap-8 h-14 text-sm font-medium select-none shadow-sm z-10">
+            <div class="text-xl font-black text-blue-600 italic tracking-tighter">CX</div>
+            
+            <div class="dropdown relative h-full flex items-center">
+                <button class="px-3 hover:text-blue-600 transition h-full">Berkas</button>
+                <div class="dropdown-menu hidden absolute top-full left-0 w-56 bg-white border border-gray-100 shadow-2xl rounded-b-xl py-2 z-[100]">
+                    <button onclick="resetApp()" class="w-full text-left px-4 py-2 hover:bg-blue-50 hover:text-blue-600">Proyek Baru</button>
+                    <hr class="my-2 border-gray-50">
+                    <button onclick="downloadImage()" class="w-full text-left px-4 py-2 hover:bg-blue-600 hover:text-white">Ekspor ke PNG</button>
+                </div>
+            </div>
+
+            <div class="dropdown relative h-full flex items-center">
+                <button class="px-3 hover:text-blue-600 transition h-full">Edit</button>
+                <div class="dropdown-menu hidden absolute top-full left-0 w-56 bg-white border border-gray-100 shadow-2xl rounded-b-xl py-2 z-[100]">
+                    <button onclick="deleteSelectedLayer()" class="w-full text-left px-4 py-2 hover:bg-red-50 hover:text-red-600">Hapus Layer Terpilih</button>
+                    <button onclick="clearAll()" class="w-full text-left px-4 py-2 hover:bg-red-50 hover:text-red-600">Bersihkan Canvas</button>
+                </div>
+            </div>
+
+            <div class="ml-auto flex items-center gap-4 text-xs text-gray-400">
+                <span class="bg-gray-100 px-2 py-1 rounded">Zoom: <span id="zoom-level">100%</span></span>
+                <span class="hidden md:inline">Gunakan Pinch / Ctrl + Scroll untuk Zoom</span>
+            </div>
+        </nav>
+
+        <main class="flex-1 flex overflow-hidden">
+            <!-- Canvas Workspace -->
+            <section class="flex-1 relative workspace-container overflow-hidden no-scrollbar flex items-center justify-center" id="workspace">
+                <div id="canvas-wrapper">
+                    <canvas id="mainCanvas"></canvas>
+                </div>
+            </section>
+
+            <!-- Sidebar -->
+            <aside class="w-80 bg-white border-l border-gray-100 flex flex-col shadow-sm select-none">
+                <div class="p-6 border-b border-gray-50">
+                    <h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-4">Transformasi</h4>
+                    <div id="props-panel" class="grid grid-cols-2 gap-4 text-sm text-gray-600">
+                        <!-- Props -->
+                    </div>
+                </div>
+
+                <div class="flex-1 flex flex-col min-h-0">
+                    <div class="p-6 pb-2 flex justify-between items-center text-gray-800">
+                        <h4 class="text-sm font-bold tracking-tight">Layers</h4>
+                        <span id="layer-count" class="text-[10px] bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full">0</span>
+                    </div>
+                    <div id="layer-list" class="flex-1 overflow-y-auto px-4 py-2 space-y-2 no-scrollbar">
+                        <!-- Layers List -->
+                    </div>
+                </div>
+
+                <div class="p-6 border-t border-gray-50 bg-gray-50/50">
+                    <div class="text-[10px] text-gray-400 uppercase font-bold mb-1">Canvas Info</div>
+                    <div id="canvas-info-text" class="text-xs font-mono text-gray-500">0 x 0 px</div>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+        const workspace = document.getElementById('workspace');
+        const canvasWrapper = document.getElementById('canvas-wrapper');
+        const layerListContainer = document.getElementById('layer-list');
+        
+        let layers = []; 
+        let selectedIndex = -1;
+        let isDragging = false;
+        let isResizing = false;
+        let isRotating = false;
+        let currentAction = null;
+        let zoom = 1;
+
+        let offsetX, offsetY, startAngle, startW, startH, startX, startY;
+
+        const HANDLE_SIZE = 12;
+        const SNAP_THRESHOLD = 10;
+        const ROTATE_ICON_OFFSET = 35; 
+        
+        // Button Config
+        const BTN_WIDTH = 120;
+        const BTN_HEIGHT = 32;
+        const BTN_OFFSET_Y = 30; // Jarak tombol dari bawah invisible rectangle
+
+        function initCanvas(w, h) {
+            document.getElementById('welcome-screen').style.display = 'none';
+            document.getElementById('editor-screen').classList.remove('hidden');
+            canvas.width = w;
+            canvas.height = h;
+            document.getElementById('canvas-info-text').innerText = `${w} x ${h} PX`;
+            updateZoom(1);
+            render();
+            updateLayerUI();
+        }
+
+        function initCustomCanvas() {
+            const w = parseInt(document.getElementById('custom-w').value) || 1080;
+            const h = parseInt(document.getElementById('custom-h').value) || 1080;
+            initCanvas(w, h);
+        }
+
+        // --- ZOOM LOGIC ---
+        workspace.addEventListener('wheel', (e) => {
+            if (e.ctrlKey || e.metaKey || e.deltaY !== 0) {
+                e.preventDefault();
+                const zoomSpeed = 0.001;
+                const delta = -e.deltaY;
+                let newZoom = zoom + delta * zoomSpeed;
+                newZoom = Math.min(Math.max(0.1, newZoom), 5);
+                updateZoom(newZoom);
+            }
+        }, { passive: false });
+
+        function updateZoom(val) {
+            zoom = val;
+            canvasWrapper.style.transform = `scale(${zoom})`;
+            document.getElementById('zoom-level').innerText = `${Math.round(zoom * 100)}%`;
+        }
+
+        // --- PASTE HANDLER ---
+        window.addEventListener('paste', async (e) => {
+            const items = e.clipboardData.items;
+            for (let item of items) {
+                if (item.type.indexOf('image') !== -1) {
+                    const blob = item.getAsFile();
+                    const img = new Image();
+                    img.src = URL.createObjectURL(blob);
+                    img.onload = () => {
+                        let scale = Math.min(1, (canvas.width * 0.5) / img.width);
+                        const newLayer = {
+                            id: Date.now(),
+                            name: `Layer ${layers.length + 1}`,
+                            img: img,
+                            x: canvas.width/2,
+                            y: canvas.height/2,
+                            w: img.width * scale,
+                            h: img.height * scale,
+                            rotation: 0,
+                            visible: true,
+                            isBeautified: false
+                        };
+                        layers.push(newLayer);
+                        selectedIndex = layers.length - 1;
+                        updateLayerUI();
+                        render();
+                    };
+                }
+            }
+        });
+
+        function drawRotateIcon(x, y, angle) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angle);
+            ctx.beginPath();
+            ctx.strokeStyle = '#3b82f6';
+            ctx.lineWidth = 2 / zoom;
+            ctx.arc(0, 0, 10 / zoom, 0, Math.PI / 1.5);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(8 / zoom, 8 / zoom);
+            ctx.lineTo(12 / zoom, 12 / zoom);
+            ctx.lineTo(4 / zoom, 12 / zoom);
+            ctx.fillStyle = '#3b82f6';
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Logika untuk mendownload area invisible rectangle
+        function captureInvisibleArea(layer) {
+            const invW = layer.w * 2;
+            const invH = layer.h * 2;
+            
+            // Buat canvas sementara seukuran invisible rectangle
+            const temp = document.createElement('canvas');
+            temp.width = invW;
+            temp.height = invH;
+            const tCtx = temp.getContext('2d');
+            
+            // Gambar Background Putih
+            tCtx.fillStyle = 'white';
+            tCtx.fillRect(0, 0, invW, invH);
+
+            // Kita perlu menggambar SEMUA layer yang terlihat, 
+            // tapi ditransformasi relatif terhadap posisi dan rotasi layer selektor
+            tCtx.save();
+            tCtx.translate(invW/2, invH/2);
+            tCtx.rotate(-layer.rotation);
+            tCtx.translate(-layer.x, -layer.y);
+
+            layers.forEach(l => {
+                if (!l.visible) return;
+                tCtx.save();
+                tCtx.translate(l.x, l.y);
+                tCtx.rotate(l.rotation);
+                
+                // Efek Cantik jika layer ini dicentang cantik
+                if (l.isBeautified) tCtx.filter = "contrast(1.1) brightness(1.1) saturate(1.2)";
+                
+                tCtx.drawImage(l.img, -l.w/2, -l.h/2, l.w, l.h);
+                tCtx.restore();
+            });
+            tCtx.restore();
+
+            // Download
+            const link = document.createElement('a');
+            link.download = `beautified-${layer.name.replace(/\s/g, '-')}.png`;
+            link.href = temp.toDataURL();
+            link.click();
+        }
+
+        function drawBeautifyButton(layer) {
+            // Invisible rectangle berukuran 2x dari layer asli (relatif)
+            const invW = layer.w * 2;
+            const invH = layer.h * 2;
+
+            // Hitung bounding box dari invisible rectangle terputar untuk cari posisi tombol
+            const cos = Math.cos(layer.rotation);
+            const sin = Math.sin(layer.rotation);
+            
+            const corners = [
+                {x: -invW/2, y: -invH/2},
+                {x: invW/2, y: -invH/2},
+                {x: -invW/2, y: invH/2},
+                {x: invW/2, y: invH/2}
+            ];
+            
+            let maxY = -Infinity;
+            corners.forEach(c => {
+                const gy = layer.y + (c.x * sin + c.y * cos);
+                if (gy > maxY) maxY = gy;
+            });
+
+            const btnX = layer.x; 
+            const btnY = maxY + (BTN_OFFSET_Y / zoom);
+
+            // Gambar Invisible Rectangle (Border garis putus-putus halus)
+            ctx.save();
+            ctx.translate(layer.x, layer.y);
+            ctx.rotate(layer.rotation);
+            ctx.setLineDash([10 / zoom, 5 / zoom]);
+            ctx.strokeStyle = 'rgba(59, 130, 246, 0.3)';
+            ctx.lineWidth = 1 / zoom;
+            ctx.strokeRect(-invW/2, -invH/2, invW, invH);
+            ctx.restore();
+
+            // Gambar Tombol (Absolute terhadap layar)
+            ctx.save();
+            ctx.translate(btnX, btnY);
+            
+            ctx.shadowColor = "rgba(0,0,0,0.15)";
+            ctx.shadowBlur = 12 / zoom;
+            ctx.shadowOffsetY = 4 / zoom;
+
+            ctx.fillStyle = '#3b82f6';
+            const w = BTN_WIDTH / zoom;
+            const h = BTN_HEIGHT / zoom;
+            const r = 10 / zoom;
+            
+            ctx.beginPath();
+            ctx.roundRect(-w/2, -h/2, w, h, r);
+            ctx.fill();
+
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetY = 0;
+            ctx.fillStyle = 'white';
+            ctx.font = `bold ${12/zoom}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText("✨ Percantik & Simpan", 0, 0);
+
+            ctx.restore();
+
+            layer.btnHitArea = { x: btnX, y: btnY, w: w, h: h };
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            layers.forEach((layer, index) => {
+                if (!layer.visible) return;
+                ctx.save();
+                ctx.translate(layer.x, layer.y);
+                ctx.rotate(layer.rotation);
+                
+                if (layer.isBeautified) {
+                    ctx.filter = "contrast(1.1) brightness(1.1) saturate(1.2)";
+                }
+                
+                ctx.drawImage(layer.img, -layer.w/2, -layer.h/2, layer.w, layer.h);
+                ctx.filter = "none";
+                
+                if (index === selectedIndex) {
+                    ctx.strokeStyle = '#3b82f6';
+                    ctx.lineWidth = 2 / zoom;
+                    ctx.strokeRect(-layer.w/2, -layer.h/2, layer.w, layer.h);
+                    
+                    // Handles
+                    ctx.fillStyle = 'white';
+                    const corners = [
+                        [-layer.w/2, -layer.h/2], [layer.w/2, -layer.h/2],
+                        [-layer.w/2, layer.h/2], [layer.w/2, layer.h/2]
+                    ];
+                    corners.forEach(c => {
+                        ctx.beginPath();
+                        ctx.arc(c[0], c[1], HANDLE_SIZE/(2*zoom), 0, Math.PI*2);
+                        ctx.fill();
+                        ctx.stroke();
+                    });
+
+                    // Rotation Icons
+                    const rotateOffsets = [
+                        [-layer.w/2 - ROTATE_ICON_OFFSET/zoom, -layer.h/2 - ROTATE_ICON_OFFSET/zoom, Math.PI],
+                        [layer.w/2 + ROTATE_ICON_OFFSET/zoom, -layer.h/2 - ROTATE_ICON_OFFSET/zoom, -Math.PI/2],
+                        [-layer.w/2 - ROTATE_ICON_OFFSET/zoom, layer.h/2 + ROTATE_ICON_OFFSET/zoom, Math.PI/2],
+                        [layer.w/2 + ROTATE_ICON_OFFSET/zoom, layer.h/2 + ROTATE_ICON_OFFSET/zoom, 0]
+                    ];
+                    rotateOffsets.forEach(ro => drawRotateIcon(ro[0], ro[1], ro[2]));
+                }
+                ctx.restore();
+
+                if (index === selectedIndex) {
+                    drawBeautifyButton(layer);
+                }
+            });
+
+            if (currentAction === 'move' && selectedIndex !== -1) drawGuides();
+            updatePropsPanel();
+        }
+
+        function drawGuides() {
+            const l = layers[selectedIndex];
+            ctx.setLineDash([5, 5]);
+            ctx.strokeStyle = '#3b82f6';
+            ctx.lineWidth = 1/zoom;
+            if (Math.abs(l.y - canvas.height/2) < SNAP_THRESHOLD) {
+                ctx.beginPath(); ctx.moveTo(0, canvas.height/2); ctx.lineTo(canvas.width, canvas.height/2); ctx.stroke();
+            }
+            if (Math.abs(l.x - canvas.width/2) < SNAP_THRESHOLD) {
+                ctx.beginPath(); ctx.moveTo(canvas.width/2, 0); ctx.lineTo(canvas.width/2, canvas.height); ctx.stroke();
+            }
+            ctx.setLineDash([]);
+        }
+
+        function updateLayerUI() {
+            layerListContainer.innerHTML = '';
+            document.getElementById('layer-count').innerText = layers.length;
+            [...layers].reverse().forEach((layer, revIdx) => {
+                const actualIdx = layers.length - 1 - revIdx;
+                const item = document.createElement('div');
+                item.className = `layer-item group flex items-center gap-3 p-3 rounded-xl border border-transparent cursor-pointer transition-all ${actualIdx === selectedIndex ? 'active shadow-sm' : 'hover:bg-gray-50 hover:border-gray-100'}`;
+                
+                item.innerHTML = `
+                    <div class="w-10 h-10 bg-gray-100 rounded-lg overflow-hidden border border-gray-200">
+                        <img src="${layer.img.src}" class="w-full h-full object-cover">
+                    </div>
+                    <span class="flex-1 text-xs font-bold text-gray-700 truncate">${layer.name}</span>
+                    <button onclick="toggleLayerVis(${actualIdx}, event)" class="opacity-0 group-hover:opacity-100 transition text-gray-400 hover:text-blue-500">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                `;
+
+                item.onclick = () => { selectedIndex = actualIdx; updateLayerUI(); render(); };
+                layerListContainer.appendChild(item);
+            });
+        }
+
+        function toggleLayerVis(idx, e) {
+            e.stopPropagation();
+            layers[idx].visible = !layers[idx].visible;
+            render();
+        }
+
+        function getMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            return { x: (e.clientX - rect.left) / zoom, y: (e.clientY - rect.top) / zoom };
+        }
+
+        function worldToLocal(mx, my, l) {
+            const dx = mx - l.x, dy = my - l.y;
+            const cos = Math.cos(-l.rotation), sin = Math.sin(-l.rotation);
+            return { x: dx * cos - dy * sin, y: dx * sin + dy * cos };
+        }
+
+        canvas.onmousedown = (e) => {
+            const {x, y} = getMousePos(e);
+            
+            if (selectedIndex !== -1) {
+                const l = layers[selectedIndex];
+                
+                // 0. Tombol "Percantik & Simpan"
+                if (l.btnHitArea) {
+                    const b = l.btnHitArea;
+                    if (x >= b.x - b.w/2 && x <= b.x + b.w/2 && y >= b.y - b.h/2 && y <= b.y + b.h/2) {
+                        captureInvisibleArea(l);
+                        return;
+                    }
+                }
+
+                const local = worldToLocal(x, y, l);
+                const scaleTolerance = (HANDLE_SIZE * 1.5) / zoom;
+
+                // 1. Scaling
+                const corners = [
+                    {x: -l.w/2, y: -l.h/2}, {x: l.w/2, y: -l.h/2},
+                    {x: -l.w/2, y: l.h/2}, {x: l.w/2, y: l.h/2}
+                ];
+                for(let corner of corners) {
+                    const dist = Math.sqrt(Math.pow(local.x - corner.x, 2) + Math.pow(local.y - corner.y, 2));
+                    if (dist < scaleTolerance) {
+                        currentAction = 'resize';
+                        startX = x; startY = y;
+                        startW = l.w; startH = l.h;
+                        return;
+                    }
+                }
+
+                // 2. Rotation
+                if (Math.abs(local.x) > l.w/2 + 10/zoom || Math.abs(local.y) > l.h/2 + 10/zoom) {
+                    if (Math.abs(local.x) < l.w/2 + 60/zoom && Math.abs(local.y) < l.h/2 + 60/zoom) {
+                        currentAction = 'rotate';
+                        startAngle = Math.atan2(y - l.y, x - l.x) - l.rotation;
+                        return;
+                    }
+                }
+
+                // 3. Move
+                if (Math.abs(local.x) < l.w/2 && Math.abs(local.y) < l.h/2) {
+                    currentAction = 'move';
+                    offsetX = x - l.x; offsetY = y - l.y;
+                    return;
+                }
+            }
+
+            // Seleksi layer baru
+            let found = false;
+            for (let i = layers.length - 1; i >= 0; i--) {
+                const l = layers[i];
+                const local = worldToLocal(x, y, l);
+                if (Math.abs(local.x) < l.w/2 && Math.abs(local.y) < l.h/2) {
+                    selectedIndex = i;
+                    currentAction = 'move';
+                    offsetX = x - l.x; offsetY = y - l.y;
+                    found = true; break;
+                }
+            }
+            if (!found) selectedIndex = -1;
+            updateLayerUI();
+            render();
+        };
+
+        window.onmousemove = (e) => {
+            const {x, y} = getMousePos(e);
+            const l = layers[selectedIndex];
+
+            if (!currentAction && l) {
+                if (l.btnHitArea) {
+                    const b = l.btnHitArea;
+                    if (x >= b.x - b.w/2 && x <= b.x + b.w/2 && y >= b.y - b.h/2 && y <= b.y + b.h/2) {
+                        canvas.style.cursor = "pointer";
+                        return;
+                    }
+                }
+                const local = worldToLocal(x, y, l);
+                const scaleTolerance = (HANDLE_SIZE * 1.2) / zoom;
+                let inScaleZone = false;
+                const corners = [{x: -l.w/2, y: -l.h/2}, {x: l.w/2, y: -l.h/2}, {x: -l.w/2, y: l.h/2}, {x: l.w/2, y: l.h/2}];
+                for(let corner of corners) { if (Math.sqrt(Math.pow(local.x - corner.x, 2) + Math.pow(local.y - corner.y, 2)) < scaleTolerance) { inScaleZone = true; break; } }
+
+                if (inScaleZone) { canvas.style.cursor = "nwse-resize"; canvas.classList.remove("cursor-rotate"); } 
+                else if (Math.abs(local.x) > l.w/2 + 10/zoom && Math.abs(local.x) < l.w/2 + 60/zoom && Math.abs(local.y) > l.h/2 + 10/zoom && Math.abs(local.y) < l.h/2 + 60/zoom) { canvas.className = "cursor-rotate"; } 
+                else if (Math.abs(local.x) < l.w/2 && Math.abs(local.y) < l.h/2) { canvas.style.cursor = "move"; canvas.classList.remove("cursor-rotate"); } 
+                else { canvas.style.cursor = "default"; canvas.classList.remove("cursor-rotate"); }
+            }
+
+            if (!currentAction || selectedIndex === -1) return;
+
+            if (currentAction === 'move') {
+                let nx = x - offsetX, ny = y - offsetY;
+                if (Math.abs(nx - canvas.width/2) < SNAP_THRESHOLD) nx = canvas.width/2;
+                if (Math.abs(ny - canvas.height/2) < SNAP_THRESHOLD) ny = canvas.height/2;
+                l.x = nx; l.y = ny;
+            } else if (currentAction === 'resize') {
+                const distStart = Math.sqrt(Math.pow(startX - l.x, 2) + Math.pow(startY - l.y, 2));
+                const distCurrent = Math.sqrt(Math.pow(x - l.x, 2) + Math.pow(y - l.y, 2));
+                l.w = startW * (distCurrent / distStart);
+                l.h = startH * (distCurrent / distStart);
+            } else if (currentAction === 'rotate') {
+                l.rotation = Math.atan2(y - l.y, x - l.x) - startAngle;
+            }
+            render();
+        };
+
+        window.onmouseup = () => { currentAction = null; };
+
+        function updatePropsPanel() {
+            const panel = document.getElementById('props-panel');
+            if (selectedIndex === -1) { panel.innerHTML = '<p class="text-xs text-gray-400 italic col-span-2">Pilih layer.</p>'; return; }
+            const l = layers[selectedIndex];
+            panel.innerHTML = `
+                <div><label class="text-[10px] font-bold text-gray-400 block uppercase">Pos X</label>${Math.round(l.x)}</div>
+                <div><label class="text-[10px] font-bold text-gray-400 block uppercase">Pos Y</label>${Math.round(l.y)}</div>
+                <div><label class="text-[10px] font-bold text-gray-400 block uppercase">Lebar</label>${Math.round(l.w)} px</div>
+                <div><label class="text-[10px] font-bold text-gray-400 block uppercase">Rotasi</label>${Math.round(l.rotation * 180 / Math.PI)}°</div>
+            `;
+        }
+
+        function deleteSelectedLayer() { if (selectedIndex !== -1) { layers.splice(selectedIndex, 1); selectedIndex = -1; updateLayerUI(); render(); } }
+        function clearAll() { if(confirm("Hapus semua layer?")) { layers = []; selectedIndex = -1; updateLayerUI(); render(); } }
+        function resetApp() { if(confirm("Mulai proyek baru?")) location.reload(); }
+        
+        function downloadImage() {
+            const temp = document.createElement('canvas');
+            temp.width = canvas.width; temp.height = canvas.height;
+            const tCtx = temp.getContext('2d');
+            tCtx.fillStyle = 'white'; tCtx.fillRect(0,0,temp.width,temp.height);
+            layers.forEach(l => {
+                if (l.visible) {
+                    tCtx.save(); tCtx.translate(l.x, l.y); tCtx.rotate(l.rotation);
+                    if (l.isBeautified) tCtx.filter = "contrast(1.1) brightness(1.1) saturate(1.2)";
+                    tCtx.drawImage(l.img, -l.w/2, -l.h/2, l.w, l.h); tCtx.restore();
+                }
+            });
+            const link = document.createElement('a');
+            link.download = 'canvax-design.png';
+            link.href = temp.toDataURL(); link.click();
+        }
+    </script>
+</body>
+</html>
